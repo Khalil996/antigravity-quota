@@ -60,6 +60,6 @@ export async function requestEmbed(pid: number, dist: string) {
     ]);
     await exec('/usr/bin/open', ['-n', '-g', launcher, '--args', '--cold-launch', String(pid)]);
   } catch {
-    console.error('[quota-capsule] 无法启动内嵌模式，保留悬浮胶囊');
+    console.error('[antigravity-quota] 无法启动标题栏内嵌模式');
   }
 }

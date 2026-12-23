@@ -60,4 +60,4 @@ if [[ ! -f "${SERVER_ENTRY}" ]]; then
   exit 1
 fi
 
-exec "${NODE_BIN}" "${SERVER_ENTRY}" --capsule "$@"
+exec "${NODE_BIN}" "${SERVER_ENTRY}" --embed "$@"

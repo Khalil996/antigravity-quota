@@ -9,8 +9,8 @@ TARGET_LINK="${TARGET_DIR}/antigravity-quota"
 if [[ ! -f "${PLUGIN_ROOT}/dist/server.mjs" || ! -f "${PLUGIN_ROOT}/dist/dashboard.html" ]]; then
   echo "未找到构建产物，正在执行 npm run build ..."
   (cd "${PLUGIN_ROOT}" && npm run build)
-elif [[ "$(uname -s)" == Darwin && ! -x "${PLUGIN_ROOT}/dist/quota-capsule" ]]; then
-  (cd "${PLUGIN_ROOT}" && npm run build:capsule)
+elif [[ "$(uname -s)" == Darwin && ! -f "${PLUGIN_ROOT}/dist/titlebar.mjs" ]]; then
+  (cd "${PLUGIN_ROOT}" && npm run build:titlebar)
 fi
 
 mkdir -p "${TARGET_DIR}"

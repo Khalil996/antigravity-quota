@@ -51,7 +51,7 @@ export function isHubPage(info: { type: string; url: string }) {
   try {
     const url = new URL(info.url);
     return url.protocol === 'http:' && url.hostname === '127.0.0.1' &&
-      Boolean(url.port) && !url.username && !url.password && url.pathname === '/';
+      Boolean(url.port) && !url.username && !url.password;
   } catch {
     return false;
   }

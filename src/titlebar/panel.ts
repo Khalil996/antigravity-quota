@@ -129,7 +129,6 @@ export const panelCSS = `
 .monitor .themes{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px}
 .monitor label{display:flex;align-items:center;justify-content:space-between;padding:7px 0;cursor:pointer}
 .monitor input{accent-color:var(--blue);margin:0;width:15px;height:15px}
-.monitor .link{color:var(--blue);padding:4px 0}
 @media(max-width:330px){.monitor .columns{gap:10px}.monitor .section{padding-inline:10px}.monitor .tabs{margin:0 8px;font-size:11px}}
 `;
 
@@ -253,7 +252,7 @@ function usageCard(local: NonNullable<Summary['local']>,choice: string) {
   return card;
 }
 
-export function createPanel(refresh: () => void, embedded = false, switchMode?: () => void,
+export function createPanel(refresh: () => void,
   saveTheme?: (theme: Theme) => void, resize?: (height: number) => void) {
   const root = box('monitor');
   const content = box('section');
@@ -281,7 +280,6 @@ export function createPanel(refresh: () => void, embedded = false, switchMode?: 
   let theme: Theme = 'system';
   let pendingTheme: Theme | undefined;
 
-  if (!embedded) root.append(el('style','',panelCSS));
   root.append(box('head line',picker,themeBtn,refreshBtn),nav,content,footer);
   tabs.forEach((label,i) => nav.append(action(label,()=>{
     tab = i;
@@ -377,7 +375,6 @@ export function createPanel(refresh: () => void, embedded = false, switchMode?: 
     toggle('显示近 5 小时本地用量',showLocal,v=>showLocal=v);
     card.append(box('note','胶囊显示各组最低剩余额度。选择模型仅筛选面板，组内共享官方额度。本地用量来自对话日志。'),
       box('note',`低额度预警 ≤ ${s.warning}%　紧急预警 ≤ ${s.critical}%`));
-    if (switchMode) card.append(action('切换到标题栏内嵌模式…',switchMode,'link'));
     return card;
   }
 

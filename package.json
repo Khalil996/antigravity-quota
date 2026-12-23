@@ -20,13 +20,12 @@
   "scripts": {
     "build:ui": "vite build",
     "build:server": "esbuild src/server/index.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/server.mjs --banner:js=\"import { createRequire as __createRequire } from 'module'; const require = __createRequire(import.meta.url);\"",
-    "build": "npm run build:ui && npm run build:server && npm run build:capsule && npm run build:titlebar",
+    "build": "npm run build:ui && npm run build:server && npm run build:titlebar",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "dev:ui": "vite",
     "install:plugin": "bash bin/install-plugin.sh",
     "publish:github": "bash bin/publish-github.sh",
-    "build:capsule": "bash bin/build-capsule.sh",
     "build:titlebar": "esbuild src/titlebar/launcher.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/titlebar.mjs && esbuild src/titlebar/widget.ts --bundle --format=iife --global-name=QuotaWidget --outfile=dist/titlebar-widget.js && bash bin/build-launcher.sh",
     "titlebar": "bash bin/start-server.sh --titlebar"
   },

@@ -54,7 +54,7 @@ async function launch() {
     }
   }
   const guard = `location.protocol === 'http:' && location.hostname === '127.0.0.1' &&
-    location.pathname === '/' && !!window.electronNative && !!window.nativeStorage && !!window.agent`;
+    !!window.electronNative && !!window.nativeStorage && !!window.agent`;
 
   while (running) {
     try {
@@ -115,8 +115,9 @@ async function launch() {
         refreshRequested = true;
         continue;
       }
+      const hasHub = states.some(state => state !== 'skip');
       await report(states.includes('mounted') || states.includes('refresh') ? 'mounted' :
-        states.includes('hidden') ? 'hidden' : pages.length ? 'waiting' : 'no-page');
+        states.includes('hidden') ? 'hidden' : hasHub ? 'waiting' : 'no-page');
     } catch {
       if (running) await report('disconnected');
     }

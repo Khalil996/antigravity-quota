@@ -6,12 +6,16 @@ import { countdown, percent } from '../src/titlebar/panel.js';
 import { quotaWindow } from '../src/server/parser.js';
 import { capsuleSize } from '../src/titlebar/widget.js';
 
-test('only the local Antigravity root page is eligible for a titlebar', () => {
+test('only local Antigravity hub pages are eligible for a titlebar', () => {
   const hub = { type: 'page', url: 'http://127.0.0.1:61000/#thread' };
   assert.equal(isHubPage(hub), true);
+  assert.equal(isHubPage({ ...hub, url: 'http://127.0.0.1:61000/conversation/abc-123' }), true);
+  assert.equal(isHubPage({ ...hub, url: 'http://127.0.0.1:61000/chat?id=1#bottom' }), true);
   assert.equal(isHubPage({ ...hub, type: 'iframe' }), false);
-  for (const url of ['about:blank', 'https://example.org/', 'http://127.0.0.1:8888/other',
-    'http://127.0.0.1.example.org:61000/', 'http://127.0.0.1/', 'file:///index.html']) {
+  assert.equal(isHubPage({ ...hub, type: 'webview' }), false);
+  for (const url of ['about:blank', 'https://example.org/', 'https://127.0.0.1:61000/',
+    'http://user:pass@127.0.0.1:61000/', 'http://127.0.0.1.example.org:61000/',
+    'http://127.0.0.1/', 'file:///index.html']) {
     assert.equal(isHubPage({ ...hub, url }), false);
   }
 });

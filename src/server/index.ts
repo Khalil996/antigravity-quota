@@ -20,7 +20,6 @@ import { fetchLiveQuota } from './quotaClient.js';
 import { QuotaStorage } from './storage.js';
 import { formatDashboardMarkdown } from './summary.js';
 import { desktopHostPid, requestEmbed, sessionState, shouldRequestEmbed } from './titlebarSession.js';
-import { Capsule, capsuleSummary } from './capsule.js';
 import { TranscriptUsageReader } from './transcriptReader.js';
 
 const APP_URI = 'ui://antigravity-quota/dashboard.html';
@@ -48,42 +47,26 @@ function resolveAppHtmlPath(): string {
   return path.join(currentDir, 'dashboard.html');
 }
 
-export function createQuotaMcpServer(storage: QuotaStorage, capsulePath?: string): McpServer {
+export function createQuotaMcpServer(storage: QuotaStorage, titlebarSupported = false): McpServer {
   const server = new McpServer({
     name: 'antigravity-quota',
     version: '1.1.0',
   });
 
   const transcriptReader = new TranscriptUsageReader();
-  const capsule = capsulePath
-    ? new Capsule(capsulePath, storage, transcriptReader)
-    : null;
-  let enabled = false;
-  let hostPid: number | undefined;
   let stopped = false;
-  let monitor: NodeJS.Timeout | undefined;
-  async function syncCapsule() {
-    const state = hostPid ? await sessionState(hostPid) : undefined;
-    if (stopped) return;
-    capsule?.setEnabled(enabled && state !== 'mounted');
-    return state;
-  }
-  if (capsule) {
+  if (titlebarSupported) {
     server.server.oninitialized = async () => {
       const config = await storage.loadConfig();
-      enabled = config.showCapsule;
-      hostPid = await desktopHostPid();
-      if (stopped || process.stdin.readableEnded) return;
-      if (hostPid) monitor = setInterval(() => void syncCapsule(), 3000).unref();
-      const state = await syncCapsule();
-      if (!stopped && hostPid && shouldRequestEmbed(config, state)) {
+      const hostPid = await desktopHostPid();
+      if (stopped || process.stdin.readableEnded || !hostPid) return;
+      const state = await sessionState(hostPid);
+      if (!stopped && shouldRequestEmbed(config, state)) {
         await requestEmbed(hostPid, currentDir);
       }
     };
     process.stdin.once('end', () => {
       stopped = true;
-      clearInterval(monitor);
-      capsule.setEnabled(false);
     });
   }
   let lastKnownSnapshot: QuotaSnapshot | null = null;
@@ -118,7 +101,6 @@ export function createQuotaMcpServer(storage: QuotaStorage, capsulePath?: string
       storage.loadHistory(limit),
     ]);
 
-    if (live) capsule?.update(capsuleSummary(localUsage, config, live));
     const { entries: rawHistory, totalCount } = historyResult;
     const history = rawHistory.map(
       (snap) => applyConfigThresholds(snap, config).snapshot,
@@ -155,7 +137,7 @@ export function createQuotaMcpServer(storage: QuotaStorage, capsulePath?: string
           : 'cli-only';
 
     return {
-      capsuleSupported: Boolean(capsule) || process.env.ANTIGRAVITY_QUOTA_TITLEBAR === '1',
+      capsuleSupported: titlebarSupported || process.env.ANTIGRAVITY_QUOTA_TITLEBAR === '1',
       mode,
       latest: evaluatedLatest,
       history,
@@ -374,8 +356,6 @@ export function createQuotaMcpServer(storage: QuotaStorage, capsulePath?: string
       }
 
       const updated = await storage.updateConfig(patch);
-      enabled = updated.showCapsule;
-      await syncCapsule();
       const binChanged = updated.agyBinPath !== previous.agyBinPath;
 
       const payload = await buildPayload({
@@ -418,17 +398,16 @@ export function createQuotaMcpServer(storage: QuotaStorage, capsulePath?: string
 async function main(): Promise<void> {
   const dataDir = parseDataDirArg(process.argv.slice(2));
   const storage = new QuotaStorage(dataDir);
-  let capsulePath: string | undefined;
-  if (process.platform === 'darwin' && process.argv.includes('--capsule')) {
-    const binary = path.join(currentDir, 'quota-capsule');
+  let titlebarSupported = false;
+  if (process.platform === 'darwin' && process.argv.includes('--embed')) {
     try {
-      await fs.access(binary, fs.constants.X_OK);
-      capsulePath = binary;
+      await fs.access(path.join(currentDir, 'titlebar.mjs'), fs.constants.R_OK);
+      titlebarSupported = true;
     } catch {
-      console.error('[quota-capsule] 需要运行 npm run build:capsule');
+      console.error('[antigravity-quota] 需要运行 npm run build:titlebar');
     }
   }
-  const server = createQuotaMcpServer(storage, capsulePath);
+  const server = createQuotaMcpServer(storage, titlebarSupported);
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }

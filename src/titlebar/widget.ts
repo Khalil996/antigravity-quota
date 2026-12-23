@@ -1,5 +1,4 @@
 import { createPanel, panelCSS, percent, type Summary } from './panel.js';
-export { createPanel };
 type Item = HTMLElement & {
   updateQuota?: (summary: Summary, scanned: number) => boolean | string;
 };
@@ -45,7 +44,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text =
 function mount(): Item {
   const host: Item = element('span');
   host.id = id;
-  host.dataset.version = '5';
+  host.dataset.version = '6';
   const shadow = host.attachShadow({ mode: 'open' });
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(styles + panelCSS);
@@ -64,7 +63,18 @@ function mount(): Item {
   let requested = false;
   let lastScan = -1;
   let preference = '';
-  const monitor = createPanel(() => { requested = true; }, true, undefined,
+  let lastHeartbeat = Date.now();
+  const watchdog = setInterval(() => {
+    if (!host.isConnected) {
+      clearInterval(watchdog);
+      return;
+    }
+    if (Date.now() - lastHeartbeat > 12000) {
+      clearInterval(watchdog);
+      host.remove();
+    }
+  }, 3000);
+  const monitor = createPanel(() => { requested = true; },
     theme => { preference = 'theme:' + theme; }, height => { panel.style.height = height + 'px'; });
   panel.append(monitor.root);
   shadow.append(button, panel);
@@ -90,6 +100,7 @@ function mount(): Item {
     return span;
   };
   host.updateQuota = (summary, scanned) => {
+    lastHeartbeat = Date.now();
     if (preference) {
       const message = preference;
       preference = '';
@@ -127,7 +138,7 @@ export function render(summary: Summary | null, scanned: number) {
     host?.remove();
     return summary ? 'waiting' : 'hidden';
   }
-  if (!host?.updateQuota || host.dataset.version !== '5') {
+  if (!host?.updateQuota || host.dataset.version !== '6') {
     host?.remove();
     host = mount();
   }

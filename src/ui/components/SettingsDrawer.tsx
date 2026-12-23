@@ -132,7 +132,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               />
             </label>
             <span className="field-hint">
-              下次启动或更新后生效。重开可能中断任务，遇到未保存提示会等待。关闭此项时，原版直接显示悬浮胶囊。
+              下次启动或更新后生效。重开可能中断任务，遇到未保存提示会等待。关闭此项时，可通过 Antigravity 胶囊.app 或 npm run titlebar 手动启动。
             </span>
           </div>
         )}

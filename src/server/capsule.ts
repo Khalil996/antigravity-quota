@@ -1,5 +1,3 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { createInterface } from 'node:readline';
 import type { LocalUsageReport, QuotaConfig, TokenMetrics } from '../shared/types.js';
 import { computeAlertLevel, quotaWindow } from './parser.js';
 import { fetchLiveQuota, type QuotaFetchResult } from './quotaClient.js';
@@ -74,63 +72,5 @@ export async function saveTheme(storage: QuotaStorage, message: string) {
   const value = message.slice(6);
   if (message.startsWith('theme:') && (value === 'dark' || value === 'light' || value === 'system')) {
     await storage.updateConfig({ capsuleTheme: value }).catch(() => console.warn('无法保存面板外观'));
-  }
-}
-
-export class Capsule {
-  private child?: ChildProcessWithoutNullStreams;
-  private revision = 0;
-
-  constructor(
-    private readonly binary: string,
-    private readonly storage: QuotaStorage,
-    private readonly reader: TranscriptUsageReader,
-  ) {}
-
-  setEnabled(enabled: boolean) {
-    if (!enabled) {
-      this.child?.stdin.end();
-      this.child = undefined;
-      return;
-    }
-    if (this.child) return;
-
-    // Dedicated pipes keep helper events separate from MCP stdio.
-    const child = spawn(this.binary);
-    this.child = child;
-    child.stderr.pipe(process.stderr, { end: false });
-    child.on('error', (err) => console.error('[quota-capsule]', err.message));
-    child.stdin.on('error', () => child.kill());
-    child.on('close', () => {
-      if (this.child === child) this.child = undefined;
-    });
-
-    let reading = false;
-    createInterface({ input: child.stdout }).on('line', async (line) => {
-      if (this.child === child && line.startsWith('theme:')) {
-        await saveTheme(this.storage, line);
-        return;
-      }
-      if (line !== 'refresh' || reading || this.child !== child) return;
-      reading = true;
-      const revision = this.revision;
-      try {
-        const config = await this.storage.loadConfig();
-        const summary = await loadCapsule(this.reader, config);
-        if (this.child === child && this.revision === revision) {
-          this.update(summary);
-        }
-      } catch (err) {
-        console.error('[quota-capsule]', err);
-        if (this.child === child) child.stdin.write('error\n');
-      } finally {
-        reading = false;
-      }
-    });
-  }
-
-  update(summary: ReturnType<typeof capsuleSummary>) {
-    this.revision++;
-    this.child?.stdin.write(JSON.stringify(summary) + '\n');
   }
 }

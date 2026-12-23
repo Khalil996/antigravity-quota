@@ -3,57 +3,37 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 import { sessionState, shouldRequestEmbed } from '../src/server/titlebarSession.js';
-import { Capsule, saveTheme } from '../src/server/capsule.js';
+import { loadCapsule, saveTheme } from '../src/server/capsule.js';
 import { QuotaStorage } from '../src/server/storage.js';
 import { TranscriptUsageReader } from '../src/server/transcriptReader.js';
 
-test('capsule requests local usage over private pipes and exits when disabled', {
+test('loadCapsule returns auth_required and null percentages when CLI is not signed in', {
   skip: process.platform === 'win32',
 }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quota-capsule-'));
-  const binary = path.join(dir, 'helper');
   const storage = new QuotaStorage(dir);
-  const capsule = new Capsule(binary, storage, new TranscriptUsageReader());
-  async function waitForFile(name: string) {
-    const file = path.join(dir, name);
-    for (let i = 0; i < 100; i++) {
-      const text = await fs.readFile(file, 'utf8').catch(() => '');
-      if (text) return text;
-      await delay(25);
-    }
-    assert.fail('Timed out waiting for ' + name);
-  }
   try {
     const agy = path.join(dir, 'agy');
     await fs.writeFile(agy, '#!/bin/sh\necho "Please sign in" >&2\nexit 1\n', { mode: 0o700 });
-    await storage.updateConfig({ agyBinPath: agy, brainDir: path.join(dir, 'missing'), autoRefreshSeconds: 0 });
-    await fs.writeFile(binary, `#!/bin/sh
-cd "$(dirname "$0")"
-echo refresh
-while IFS= read -r line; do
-  echo "$line" > summary
-done
-echo closed > closed
-`, { mode: 0o700 });
-    capsule.setEnabled(true);
-    const summary = JSON.parse(await waitForFile('summary'));
+    const config = await storage.updateConfig({
+      agyBinPath: agy,
+      brainDir: path.join(dir, 'missing'),
+      autoRefreshSeconds: 0,
+    });
+    const summary = await loadCapsule(new TranscriptUsageReader(), config);
     assert.equal(summary.available, false);
     assert.equal(summary.refreshSeconds, 0);
     assert.equal(summary.reason, 'auth_required');
     assert.equal(summary.five, null);
     assert.equal(summary.week, null);
     assert.equal(summary.local, null);
-    capsule.setEnabled(false);
-    assert.equal((await waitForFile('closed')).trim(), 'closed');
   } finally {
-    capsule.setEnabled(false);
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
 
-test('only a fresh titlebar heartbeat for the same process can suppress the native capsule', async () => {
+test('only a fresh titlebar heartbeat for the same process reports an active session', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quota-session-'));
   try {
     const file = path.join(dir, 'session.json');
