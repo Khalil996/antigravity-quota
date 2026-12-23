@@ -41,24 +41,30 @@ export async function resolveAgyBinary(config: QuotaConfig): Promise<string | nu
   }
 
   const home = os.homedir();
+  const binNames = process.platform === 'win32' ? ['agy.exe', 'agy.cmd', 'agy'] : ['agy'];
   const pathDirs = (process.env.PATH ?? '')
     .split(path.delimiter)
     .filter(Boolean);
 
   for (const dir of pathDirs) {
-    candidates.push(path.join(dir, 'agy'));
+    for (const bin of binNames) {
+      candidates.push(path.join(dir, bin));
+    }
   }
 
-  // Standard install locations on macOS/Linux (including when GUI app has a minimal PATH)
-  candidates.push(
-    path.join(home, '.gemini', 'antigravity', 'plugin_data', 'antigravity-quota', 'bin', 'agy'),
-    path.join(home, '.local', 'bin', 'agy'),
-    path.join(home, '.gemini', 'antigravity', 'bin', 'agy'),
-    path.join(home, '.antigravity', 'bin', 'agy'),
-    path.join(home, '.antigravity', 'antigravity', 'bin', 'agy'),
-    '/opt/homebrew/bin/agy',
-    '/usr/local/bin/agy',
-  );
+  // Standard install locations (including when GUI app has a minimal PATH)
+  for (const bin of binNames) {
+    candidates.push(
+      path.join(home, '.gemini', 'antigravity', 'plugin_data', 'antigravity-quota', 'bin', bin),
+      path.join(home, '.local', 'bin', bin),
+      path.join(home, '.gemini', 'antigravity', 'bin', bin),
+      path.join(home, '.antigravity', 'bin', bin),
+      path.join(home, '.antigravity', 'antigravity', 'bin', bin),
+    );
+  }
+  if (process.platform !== 'win32') {
+    candidates.push('/opt/homebrew/bin/agy', '/usr/local/bin/agy');
+  }
 
   const seen = new Set<string>();
   for (const candidate of candidates) {

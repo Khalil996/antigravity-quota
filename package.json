@@ -26,7 +26,9 @@
     "dev:ui": "vite",
     "install:plugin": "bash bin/install-plugin.sh",
     "publish:github": "bash bin/publish-github.sh",
-    "build:titlebar": "esbuild src/titlebar/launcher.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/titlebar.mjs && esbuild src/titlebar/widget.ts --bundle --format=iife --global-name=QuotaWidget --outfile=dist/titlebar-widget.js && bash bin/build-launcher.sh",
+    "build:titlebar-js": "esbuild src/titlebar/launcher.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/titlebar.mjs && esbuild src/titlebar/widget.ts --bundle --format=iife --global-name=QuotaWidget --outfile=dist/titlebar-widget.js",
+    "build:titlebar": "npm run build:titlebar-js && bash bin/build-launcher.sh",
+    "package": "bash bin/package-plugin.sh",
     "titlebar": "bash bin/start-server.sh --titlebar"
   },
   "dependencies": {

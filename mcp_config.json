@@ -1,9 +1,10 @@
 {
   "mcpServers": {
-    "quota-monitor": {
-      "command": "bash",
+    "quota": {
+      "command": "node",
       "args": [
-        "${PLUGIN_ROOT}/bin/start-server.sh",
+        "${PLUGIN_ROOT}/dist/server.mjs",
+        "--embed",
         "--data-dir=${PLUGIN_DATA}"
       ]
     }

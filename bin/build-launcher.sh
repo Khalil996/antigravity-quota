@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "$(uname -s)" == Darwin ]] || exit 0
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 contents="dist/Antigravity 胶囊.app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources"
 cat > "$contents/Info.plist" <<'PLIST'

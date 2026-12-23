@@ -69,7 +69,28 @@
 
 ---
 
-## 构建与安装
+## 快速安装（推荐 · 免构建）
+
+无需克隆源码或安装依赖，直接从 [GitHub Releases](https://github.com/Khalil996/antigravity-quota/releases/latest) 下载自包含插件包 `antigravity-quota.zip`（内置单文件服务端与仪表盘，支持 **macOS / Windows / Linux**，仅需本机安装 Node.js v20+）：
+
+- **macOS / Linux**：
+  ```bash
+  mkdir -p ~/.gemini/config/plugins
+  curl -fsSL https://github.com/Khalil996/antigravity-quota/releases/latest/download/antigravity-quota.zip -o /tmp/antigravity-quota.zip
+  unzip -o /tmp/antigravity-quota.zip -d ~/.gemini/config/plugins
+  ```
+- **Windows (PowerShell)**：
+  ```powershell
+  $dest = Join-Path $env:USERPROFILE ".gemini\config\plugins"
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  $zip = Join-Path $env:TEMP "antigravity-quota.zip"
+  Invoke-WebRequest "https://github.com/Khalil996/antigravity-quota/releases/latest/download/antigravity-quota.zip" -OutFile $zip
+  Expand-Archive -Path $zip -DestinationPath $dest -Force
+  ```
+- **团队仓库共享**：也可直接将解压后的 `antigravity-quota/` 目录放入项目根目录的 `.agents/plugins/` 下，团队成员拉取仓库即可自动加载。
+- **macOS 可选标题栏胶囊**：解压安装后，直接运行 `bash ~/.gemini/config/plugins/antigravity-quota/bin/start-server.sh --titlebar` 即可启用标题栏内嵌胶囊；如需桌面启动器 `Antigravity 胶囊.app` 或冷启动自动嵌入，执行一次 `bash ~/.gemini/config/plugins/antigravity-quota/bin/build-launcher.sh`（需 Xcode Command Line Tools）。
+
+### 从源码构建与开发安装
 
 ```bash
 npm install
@@ -81,13 +102,13 @@ npm run install:plugin
 
 ### 升级插件后如何生效
 
-代码重新构建后，在 Antigravity 中进入 **Plugins → Installed → Antigravity 额度监控 → MCP** 重启 `quota-monitor`，然后重新打开仪表盘即可；如使用标题栏胶囊，重新通过 `dist/Antigravity 胶囊.app` 或 `npm run titlebar` 启动。
+插件更新或重新构建后，在 Antigravity 中进入 **Plugins → Installed → Antigravity 额度监控 → MCP** 重启 `quota`，然后重新打开仪表盘即可；如使用标题栏胶囊，重新通过 `dist/Antigravity 胶囊.app` 或 `npm run titlebar` 启动。
 
 ---
 
 ## MCP 工具与内置 Skill
 
-插件注册了 `quota-monitor` MCP 服务以及同名 Skill（[skills/quota-monitor/SKILL.md](skills/quota-monitor/SKILL.md)）：
+插件注册了 `quota` MCP 服务（在 Antigravity 中自动带命名空间 `antigravity-quota_quota`）以及 `quota-monitor` Skill（[skills/quota-monitor/SKILL.md](skills/quota-monitor/SKILL.md)）：
 
 | MCP 工具 | 用途 | 入口支持 |
 | --- | --- | --- |
@@ -136,23 +157,38 @@ npm run build           # 构建 UI、MCP 服务端与 macOS 标题栏启动器
 npm run build:ui        # 仅构建单文件仪表盘 UI (dist/dashboard.html)
 npm run build:server    # 仅构建 MCP 服务端 (dist/server.mjs)
 npm run build:titlebar  # 仅构建标题栏启动器、页面脚本与 Antigravity 胶囊.app
+npm run package         # 打包免构建分发插件包 (release/antigravity-quota*.zip)
 npm run typecheck       # TypeScript 类型检查
 npm test                # 运行单元测试 (tests/*.test.ts)
 npm run titlebar        # 在 macOS 上手动以标题栏内嵌模式启动 Antigravity
 npm run publish:github  # 提交并推送代码到已配置的 GitHub 远程仓库
 ```
 
+### 校验与发布新版本
+
+1. 同步更新 `package.json`、`plugin.json` 的 `version` 字段与 `CHANGELOG.md`。
+2. 本地打包并严格校验插件清单与发布包：
+   ```bash
+   npm run typecheck && npm test && npm run package
+   agy plugin validate --strict .
+   agy plugin validate --strict release/antigravity-quota.zip
+   ```
+3. 推送版本 Tag（如 `git tag v1.1.0 && git push origin v1.1.0`），GitHub Actions（`.github/workflows/release.yml`）会自动校验版本号、测试打包并发布 GitHub Release 附件（`antigravity-quota-v1.1.0.zip` 与 `antigravity-quota.zip`）。
+
 ### 目录结构
 
 ```text
 antigravity-quota/
 ├── plugin.json                   # Antigravity 插件清单
-├── mcp_config.json               # MCP Server 启动配置
+├── mcp_config.json               # 跨平台 MCP Server 启动配置
+├── CHANGELOG.md                  # 更新日志
 ├── skills/quota-monitor/SKILL.md # 插件配套 Skill 指南
+├── .github/workflows/            # CI 验证与 Tag 自动打包 Release 工作流
 ├── bin/
-│   ├── start-server.sh           # MCP Server 与标题栏启动入口
+│   ├── start-server.sh           # macOS 标题栏启动入口与脚本包装
 │   ├── install-plugin.sh         # 构建并软链接安装到 Antigravity 插件目录
 │   ├── build-launcher.sh         # 打包 macOS Antigravity 胶囊.app 与 preflight
+│   ├── package-plugin.sh         # 打包零依赖分发插件 zip (release/)
 │   ├── login-quota.command       # macOS 双击登录 agy CLI 快捷脚本
 │   └── publish-github.sh         # GitHub 提交与推送脚本
 ├── src/

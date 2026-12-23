@@ -1,0 +1,69 @@
+name: Release Plugin
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verify version matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PLUGIN_VERSION="$(node -e "const fs=require('fs'); console.log(JSON.parse(fs.readFileSync('plugin.json','utf8')).version)")"
+          PKG_VERSION="$(node -e "const fs=require('fs'); console.log(JSON.parse(fs.readFileSync('package.json','utf8')).version)")"
+          if [[ "${TAG_VERSION}" != "${PLUGIN_VERSION}" || "${TAG_VERSION}" != "${PKG_VERSION}" ]]; then
+            echo "Tag (${TAG_VERSION}), plugin.json (${PLUGIN_VERSION}), and package.json (${PKG_VERSION}) versions must match." >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build portable plugin artifacts
+        run: npm run build
+
+      - name: Run tests
+        run: npm test
+
+      - name: Package distributable plugin zip
+        run: npm run package -- --skip-build
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: antigravity-quota-plugin
+          path: release/*.zip
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release/*.zip --clobber
+          else
+            gh release create "${TAG}" release/*.zip \
+              --title "antigravity-quota ${TAG}" \
+              --generate-notes
+          fi

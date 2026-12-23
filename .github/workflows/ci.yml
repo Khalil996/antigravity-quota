@@ -30,3 +30,6 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Package distributable plugin zip
+        run: npm run package -- --skip-build
