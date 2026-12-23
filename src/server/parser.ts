@@ -44,26 +44,18 @@ export function slugifyGroupId(description: string): string {
   return normalized || 'default-group';
 }
 
+export function quotaWindow(bucketId: string): 'five' | 'week' | null {
+  const id = bucketId.toLowerCase().trim().replace(/[-_ ]+/g, ' ');
+  if (/\b(5 ?h(?:ours?)?|five hours?|short)\b/.test(id)) return 'five';
+  if (/\b(7 ?d(?:ays?)?|seven days?|week(?:ly)?)\b/.test(id)) return 'week';
+  return null;
+}
+
 export function formatBucketLabel(bucketId: string): string {
   const lower = bucketId.toLowerCase().trim();
-  if (
-    lower.includes('5h') ||
-    lower.includes('five_hour') ||
-    lower.includes('five-hour') ||
-    lower.includes('5_hour') ||
-    lower.includes('short')
-  ) {
-    return '5 小时窗口';
-  }
-  if (
-    lower.includes('7d') ||
-    lower.includes('week') ||
-    lower.includes('seven_day') ||
-    lower.includes('seven-day') ||
-    lower.includes('7_day')
-  ) {
-    return '7 天窗口';
-  }
+  const window = quotaWindow(bucketId);
+  if (window === 'five') return '5 小时窗口';
+  if (window === 'week') return '7 天窗口';
   if (lower.includes('24h') || lower.includes('day') || lower.includes('daily')) {
     return '24 小时窗口';
   }
@@ -327,14 +319,15 @@ export function parseAgyUsageJson(
   }
 
   const groups: QuotaGroup[] = dataRoot.groups.map((rawGroup, index) => {
-    const description =
-      typeof rawGroup.description === 'string' && rawGroup.description.trim()
-        ? rawGroup.description.trim()
-        : typeof rawGroup.name === 'string' && rawGroup.name.trim()
-          ? rawGroup.name.trim()
-          : typeof rawGroup.label === 'string' && rawGroup.label.trim()
-            ? rawGroup.label.trim()
-            : `模型分组 ${index + 1}`;
+    // agy v1.6 returns a short group name and a long membership list in description.
+    const description = [rawGroup.name, rawGroup.description, rawGroup.label]
+      .find((value): value is string => typeof value === 'string' && !!value.trim())
+      ?.trim() || `模型分组 ${index + 1}`;
+
+    const members = typeof rawGroup.description === 'string'
+      ? rawGroup.description.match(/^Models within this group:\s*(.+)$/i)?.[1]
+        .split(',').map(name => name.trim()).filter(Boolean)
+      : undefined;
 
     const groupId =
       typeof rawGroup.id === 'string' && rawGroup.id.trim()
@@ -386,6 +379,7 @@ export function parseAgyUsageJson(
     return {
       id: groupId,
       description,
+      ...(members?.length && { members }),
       buckets,
       lowestRemainingPercent,
       alertLevel: worstAlertLevel(buckets.map((b) => b.alertLevel)),

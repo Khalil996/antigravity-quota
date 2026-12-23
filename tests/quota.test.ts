@@ -10,6 +10,7 @@ import {
   applyConfigThresholds,
   parseAgyUsageJson,
 } from '../src/server/parser.js';
+import { groupsForModel, modelNames } from '../src/titlebar/panel.js';
 import { capsuleSummary } from '../src/server/capsule.js';
 import { QuotaStorage } from '../src/server/storage.js';
 import { TranscriptUsageReader } from '../src/server/transcriptReader.js';
@@ -281,14 +282,62 @@ test('TranscriptUsageReader aggregates 5h/24h/7d windows, cache hit rate, and bu
     assert.equal(report.budgets[0].alertLevel, 'critical');
     assert.equal(report.overallStatus, 'critical');
 
-    const compact = capsuleSummary(report, DEFAULT_CONFIG);
-    assert.deepEqual(compact.five, {
-      total: 11000, input: 4000, output: 1000, cache: 6000,
-      hitRate: 60, calls: 1, budget: 91.7,
+    const diagnostics = {
+      status: 'ok' as const, resolvedBinary: '/private/agy', message: 'test',
+      fetchedAt: new Date(nowMs).toISOString(),
+    };
+    const parsed = parseAgyUsageJson(JSON.stringify({groups:[
+      { name:'Gemini Models', description:'Models within this group: Gemini Neon, Gemini Carbon, Gemini Helium, Gemini Hydrogen, Orchestrator (Neon)', buckets:[
+        {id:'5_hour',remaining_fraction:0.855}, {id:'weekly',remaining_fraction:0.572},
+      ]},
+      { name:'Claude and GPT models', description:'Models within this group: Claude Opus 5.5, Claude Sonnet 5.5', buckets:[
+        {id:'five_hour',remaining_fraction:0.915}, {id:'7day',remaining_fraction:0.3},
+        {id:'daily', remaining_fraction:0.01},
+      ]},
+    ]}),DEFAULT_CONFIG);
+    const compact = capsuleSummary(report, DEFAULT_CONFIG, { ...parsed, diagnostics });
+    assert.equal(compact.five, 85.5);
+    assert.equal(compact.week, 30);
+    assert.equal(compact.status, 'ok');
+    assert.equal(compact.groups[1].five?.left, 91.5);
+    assert.equal(compact.local?.week.total, 38500);
+    const names = modelNames(compact);
+    assert.equal(names.length, 7);
+    assert.ok(names.includes('Gemini 4 Neon (High)'));
+    assert.ok(!names.includes('Gemini Neon'));
+    assert.ok(names.includes('Gemini Helium'));
+    assert.ok(names.includes('Claude Sonnet 5.5'));
+    assert.deepEqual(groupsForModel(compact.groups, ''), compact.groups);
+    for (const name of ['Gemini 4 Neon (High)', 'Orchestrator (Neon)']) {
+      assert.deepEqual(groupsForModel(compact.groups, name), [compact.groups[0]]);
+    }
+    assert.deepEqual(groupsForModel(compact.groups, 'Claude Opus 5.5'), [compact.groups[1]]);
+    assert.deepEqual(groupsForModel(compact.groups, 'Unknown'), []);
+    const neon = compact.local?.models.find(m => m.name === 'Gemini 4 Neon (High)');
+    assert.equal(neon?.five?.total, 11000);
+    assert.equal(neon?.week.hitRate, 60);
+    assert.equal(compact.local?.models.find(m => m.name.includes('Carbon'))?.five, null);
+    // Neither pagination nor repeated calls should change model selection or totals.
+    const paginated = capsuleSummary({ ...report, recentCalls: [] }, DEFAULT_CONFIG, { ...parsed, diagnostics });
+    assert.deepEqual(modelNames(paginated), names);
+    assert.deepEqual(paginated.local?.models, compact.local?.models);
+    assert.equal(compact.local?.calls.length, 3);
+    assert.equal(compact.local?.calls[0].tools, 2);
+    assert.ok(!JSON.stringify(compact).includes('private/agy'));
+    assert.ok(!JSON.stringify(compact).includes('read_file'));
+    const missing = capsuleSummary(report, DEFAULT_CONFIG, {
+      ...parsed, diagnostics: { ...diagnostics, status: 'auth_required' },
     });
-    assert.equal(compact.day.total, 16500);
-    assert.equal(compact.day.budget, undefined);
-    assert.equal(compact.status, 'critical');
+    assert.equal(missing.five, null);
+    assert.equal(missing.week, null);
+    assert.equal(missing.available, false);
+    const zero = capsuleSummary(report, DEFAULT_CONFIG, {
+      ...parseAgyUsageJson('{"groups":[{"buckets":[{"id":"weekly","remaining_fraction":0}]}]}',DEFAULT_CONFIG),
+      diagnostics,
+    });
+    assert.equal(zero.five, null);
+    assert.equal(zero.week, 0);
+    assert.equal(zero.status, 'critical');
     assert.ok(!JSON.stringify(compact).includes('conv-1'));
     assert.ok(!JSON.stringify(compact).includes(tempBrain));
 
@@ -397,6 +446,7 @@ EOF
     assert.equal(payload.mode, 'dual');
     assert.equal(payload.capsuleSupported, false);
     assert.equal(payload.config.showCapsule, true);
+    assert.equal(payload.config.autoEmbedOnLaunch, false);
     assert.equal(payload.localUsage.available, true);
     assert.equal(payload.localUsage.windows.last5h.totals.totalTokens, 16200);
     assert.equal(payload.diagnostics.status, 'ok');
@@ -411,12 +461,14 @@ EOF
         criticalThresholdPercent: 25,
         fiveHourTokenBudget: 20000,
         showCapsule: false,
+        autoEmbedOnLaunch: true,
       },
     });
     const updatedPayload =
       settingsRes.structuredContent as unknown as DashboardPayload;
     assert.equal(updatedPayload.config.criticalThresholdPercent, 25);
     assert.equal(updatedPayload.config.showCapsule, false);
+    assert.equal((await new QuotaStorage(dataDir).loadConfig()).autoEmbedOnLaunch, true);
     assert.equal((await new QuotaStorage(dataDir).loadConfig()).showCapsule, false);
     assert.equal(updatedPayload.alerts[0].level, 'critical');
     assert.equal(updatedPayload.localUsage.budgets.length, 1);

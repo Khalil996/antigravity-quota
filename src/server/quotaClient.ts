@@ -51,6 +51,7 @@ export async function resolveAgyBinary(config: QuotaConfig): Promise<string | nu
 
   // Standard install locations on macOS/Linux (including when GUI app has a minimal PATH)
   candidates.push(
+    path.join(home, '.gemini', 'antigravity', 'plugin_data', 'antigravity-quota', 'bin', 'agy'),
     path.join(home, '.local', 'bin', 'agy'),
     path.join(home, '.gemini', 'antigravity', 'bin', 'agy'),
     path.join(home, '.antigravity', 'bin', 'agy'),
@@ -82,6 +83,7 @@ function classifyCliError(combinedOutput: string): {
 
   if (
     lower.includes('not logged in') ||
+    lower.includes('not signed in') ||
     lower.includes('sign in') ||
     lower.includes('authenticate') ||
     lower.includes('unauthorized') ||

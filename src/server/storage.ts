@@ -68,6 +68,8 @@ function sanitizeConfig(raw: Partial<QuotaConfig> | null | undefined): QuotaConf
   return {
     warningThresholdPercent: warning,
     criticalThresholdPercent: critical,
+    capsuleTheme: raw?.capsuleTheme === 'light' || raw?.capsuleTheme === 'dark' ? raw.capsuleTheme : 'system',
+    autoEmbedOnLaunch: raw?.autoEmbedOnLaunch === true,
     showCapsule: typeof raw?.showCapsule === 'boolean'
       ? raw.showCapsule
       : DEFAULT_CONFIG.showCapsule,

@@ -1,13 +1,9 @@
 import AppKit
 import SwiftUI
+import WebKit
 
 struct Usage: Decodable {
-    struct Metrics: Decodable {
-        let total, input, output, cache, calls: Int
-        let hitRate: Double
-        let budget: Double?
-    }
-    let five, day: Metrics
+    let five, week: Double?
     let status: String
     let available: Bool
     let refreshSeconds: Int
@@ -22,14 +18,9 @@ struct Usage: Decodable {
     }
 }
 
-func tokens(_ n: Int) -> String {
-    for (scale, suffix) in [(1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")] {
-        if n >= scale {
-            let value = Double(n) / Double(scale)
-            return String(format: value >= 100 ? "%.0f" : value >= 10 ? "%.1f" : "%.2f", value) + suffix
-        }
-    }
-    return String(n)
+func remaining(_ value: Double?) -> String {
+    guard let n = value else { return "—" }
+    return String(format: n.rounded() == n ? "%.0f%%" : "%.1f%%", n)
 }
 
 final class Model: ObservableObject {
@@ -38,6 +29,8 @@ final class Model: ObservableObject {
     @Published var loading = false
     @Published var failed = false
     var updated = Date.distantPast
+    var summary: String?
+    var panelHeight: CGFloat = 380
 
     func refresh() {
         guard !loading else { return }
@@ -49,7 +42,8 @@ final class Model: ObservableObject {
         updated = Date()
         loading = false
         usage = try? JSONDecoder().decode(Usage.self, from: Data(line.utf8))
-        failed = usage == nil || usage?.available == false
+        failed = usage == nil
+        summary = failed ? nil : line
     }
 }
 
@@ -64,15 +58,16 @@ struct Pill: View {
             HStack(spacing: 6) {
                 Image(systemName: "chart.bar.fill").foregroundColor(tint)
                 if model.failed {
-                    Text("用量暂不可用")
+                    Text("额度暂不可用")
                 } else if let usage = model.usage {
+                    Text("剩余").foregroundColor(.secondary)
                     Text("5h").foregroundColor(.secondary)
-                    Text(tokens(usage.five.total)).fontWeight(.semibold)
+                    Text(remaining(usage.five)).fontWeight(.semibold)
                     Divider().frame(height: 11)
-                    Text("24h").foregroundColor(.secondary)
-                    Text(tokens(usage.day.total)).fontWeight(.semibold)
+                    Text("7day").foregroundColor(.secondary)
+                    Text(remaining(usage.week)).fontWeight(.semibold)
                 } else {
-                    Text("正在读取用量…")
+                    Text("正在读取额度…")
                 }
                 Image(systemName: model.expanded ? "chevron.up" : "chevron.down")
                     .font(.system(size: 9, weight: .semibold)).foregroundColor(.secondary)
@@ -87,68 +82,75 @@ struct Pill: View {
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
-        .help("近 5 小时和 24 小时的本地 Token 用量（含缓存），点击查看明细")
+        .help("官方剩余额度（各模型组最低值），点击查看明细")
     }
 }
 
-struct Details: View {
-    @ObservedObject var model: Model
+// Share the exact same monitor with the embedded titlebar. This local view
+// can request a refresh or open the existing titlebar launcher.
+final class MonitorBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    let model: Model
+    private var ready = false
+    lazy var view: WKWebView = {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(self, name: "refresh")
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 376, height: 380), configuration: config)
+        web.navigationDelegate = self
+        web.wantsLayer = true
+        web.layer?.cornerRadius = 14
+        web.layer?.masksToBounds = true
+        let file = URL(fileURLWithPath: CommandLine.arguments[0])
+            .deletingLastPathComponent().appendingPathComponent("titlebar-widget.js")
+        guard let script = try? String(contentsOf: file, encoding: .utf8) else {
+            web.loadHTMLString("请运行 npm run build:titlebar", baseURL: nil)
+            return web
+        }
+        let html = """
+        <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+        <style>html{color-scheme:light dark}body{margin:0}main{height:100vh;overflow:hidden}</style>
+        </head><body><main></main><script>
+        \(script)
+        const monitor = QuotaWidget.createPanel(
+          () => window.webkit.messageHandlers.refresh.postMessage('refresh'), false,
+          () => window.webkit.messageHandlers.refresh.postMessage('switchMode'),
+          theme => window.webkit.messageHandlers.refresh.postMessage('theme:' + theme),
+          height => window.webkit.messageHandlers.refresh.postMessage('height:' + height));
+        document.querySelector('main').append(monitor.root);
+        setInterval(monitor.tick, 15000);
+        </script></body></html>
+        """
+        web.loadHTMLString(html, baseURL: nil)
+        return web
+    }()
 
-    func row(_ label: String, _ five: String, _ day: String) -> some View {
-        HStack(spacing: 0) {
-            Text(label).foregroundColor(.secondary)
-            Spacer()
-            Text(five).frame(width: 88, alignment: .trailing)
-            Text(day).frame(width: 88, alignment: .trailing)
+    init(_ model: Model) { self.model = model }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let action = message.body as? String else { return }
+        if action.hasPrefix("height:"), let height = Int(action.dropFirst(7)), (224...380).contains(height) {
+            model.panelHeight = CGFloat(height)
+        }
+        if action == "refresh" { model.refresh() }
+        if ["theme:light", "theme:dark", "theme:system"].contains(action) {
+            FileHandle.standardOutput.write(Data((action + "\n").utf8))
+        }
+        if action == "switchMode" {
+            let launcher = URL(fileURLWithPath: CommandLine.arguments[0])
+                .deletingLastPathComponent().appendingPathComponent("Antigravity 胶囊.app")
+            NSWorkspace.shared.open(launcher)
         }
     }
-
-    func percent(_ n: Double?) -> String {
-        guard let n = n else { return "—" }
-        return String(format: "%.1f%%", n)
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        ready = true
+        update()
     }
-
-    var body: some View {
-        VStack(spacing: 10) {
-            HStack {
-                Text("本地 Token 用量").font(.system(size: 14, weight: .semibold))
-                Text("含缓存").font(.caption).foregroundColor(.secondary)
-                Spacer()
-                Button(action: model.refresh) {
-                    Image(systemName: "arrow.clockwise").frame(width: 22, height: 22)
-                }.buttonStyle(.plain).disabled(model.loading).help("立即刷新")
-            }
-            if let usage = model.usage, usage.available {
-                let a = usage.five, b = usage.day
-                row("", "近 5 小时", "近 24 小时").foregroundColor(.secondary)
-                row("总量", tokens(a.total), tokens(b.total)).font(.system(size: 16, weight: .semibold))
-                Divider()
-                Group {
-                    row("新增输入", tokens(a.input), tokens(b.input))
-                    row("缓存读取", tokens(a.cache), tokens(b.cache))
-                    row("输出", tokens(a.output), tokens(b.output))
-                    row("缓存命中率", percent(a.hitRate), percent(b.hitRate))
-                    row("模型调用", "\(a.calls) 次", "\(b.calls) 次")
-                }
-                if a.budget != nil || b.budget != nil {
-                    row("预算已用", percent(a.budget), percent(b.budget)).foregroundColor(usage.tint)
-                }
-                Divider()
-                HStack {
-                    Text("更新于 ") + Text(model.updated, style: .time)
-                    Spacer()
-                    Text(usage.refreshSeconds > 0 ? "每 \(usage.refreshSeconds) 秒刷新" : "手动刷新")
-                }.font(.caption).foregroundColor(.secondary)
-            } else {
-                Text(model.failed ? "读取失败，请检查额度监控中的日志目录。" : "正在读取用量…")
-                    .foregroundColor(.secondary).frame(maxHeight: .infinity)
-            }
-        }
-        .font(.system(size: 12)).monospacedDigit()
-        .padding(16).frame(width: 300)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(Color.primary.opacity(0.12)))
+    func update() {
+        guard ready, let summary = model.summary else { return }
+        view.callAsyncJavaScript("monitor.update(JSON.parse(payload), timestamp)", arguments: [
+            "payload": summary, "timestamp": model.updated.timeIntervalSince1970 * 1000
+        ], in: nil, in: .page, completionHandler: nil)
     }
 }
 
@@ -174,7 +176,12 @@ func panel<V: View>(_ view: V, shadow: Bool) -> NSPanel {
 final class Controller {
     let model = Model()
     lazy var pill = panel(Pill(model: model, toggle: { [weak self] in self?.toggle() }), shadow: false)
-    lazy var details = panel(Details(model: model), shadow: true)
+    lazy var monitor = MonitorBridge(model)
+    lazy var details: NSPanel = {
+        let window = panel(EmptyView(), shadow: true)
+        window.contentView = monitor.view
+        return window
+    }()
     var outsideClick: Any?
     var timer: Timer?
     var activationObserver: NSObjectProtocol?
@@ -184,6 +191,7 @@ final class Controller {
         model.expanded = true
         model.refresh()
         placeDetails()
+        monitor.update()
         details.orderFrontRegardless()
         outsideClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self] _ in self?.collapse()
@@ -194,24 +202,25 @@ final class Controller {
         guard model.expanded else { return }
         model.expanded = false
         details.orderOut(nil)
+        monitor.view.evaluateJavaScript("monitor.closeMenu()", completionHandler: nil)
         if let monitor = outsideClick { NSEvent.removeMonitor(monitor) }
         outsideClick = nil
     }
 
     func placeDetails() {
-        let height = details.contentView!.fittingSize.height
         let screen = pill.screen?.visibleFrame ?? pill.frame
-        let x = max(screen.minX + 6, min(pill.frame.maxX, screen.maxX - 6) - 300)
+        let height = min(model.panelHeight, max(160, pill.frame.minY - screen.minY - 14))
+        let x = max(screen.minX + 6, min(pill.frame.maxX, screen.maxX - 6) - 376)
         let y = max(screen.minY + 6, pill.frame.minY - 6 - height)
-        let frame = NSRect(x: x, y: y, width: 300, height: height)
+        let frame = NSRect(x: x, y: y, width: 376, height: height)
         if details.frame != frame { details.setFrame(frame, display: true) }
     }
 
     // Quartz uses the primary display's upper left. AppKit uses its lower left.
     static func anchor(for bounds: CGRect, primaryHeight: CGFloat) -> CGRect? {
         guard bounds.width >= 540, bounds.height >= 300 else { return nil }
-        return CGRect(x: bounds.maxX - 100 - 188, y: primaryHeight - bounds.minY - 31,
-                      width: 188, height: 24)
+        return CGRect(x: bounds.maxX - 100 - 214, y: primaryHeight - bounds.minY - 31,
+                      width: 214, height: 24)
     }
 
     func hostFrame() -> CGRect? {
@@ -260,7 +269,10 @@ final class Controller {
     func run() {
         DispatchQueue.global().async {
             while let line = readLine() {
-                DispatchQueue.main.async { self.model.receive(line) }
+                DispatchQueue.main.async {
+                    self.model.receive(line)
+                    if self.model.expanded { self.monitor.update() }
+                }
             }
             DispatchQueue.main.async { NSApp.terminate(nil) }
         }

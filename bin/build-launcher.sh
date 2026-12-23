@@ -22,6 +22,10 @@ cat > "$contents/MacOS/QuotaTitlebar" <<'SCRIPT'
 #!/usr/bin/env bash
 set -eu
 root="$(cd "$(dirname "$0")/../../../.." && pwd -P)"
-exec /bin/bash "$root/bin/start-server.sh" --titlebar
+exec /bin/bash "$root/bin/start-server.sh" --titlebar "$@"
 SCRIPT
 chmod +x "$contents/MacOS/QuotaTitlebar"
+
+if xcrun --find swiftc >/dev/null 2>&1; then
+  xcrun swiftc -target "$(uname -m)-apple-macos12.0" src/macos/TitlebarPreflight.swift -o dist/titlebar-preflight
+fi

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { isHubPage, TitlebarPipe } from '../src/titlebar/pipe.js';
+import { countdown, percent } from '../src/titlebar/panel.js';
+import { quotaWindow } from '../src/server/parser.js';
 import { capsuleSize } from '../src/titlebar/widget.js';
 
 test('only the local Antigravity root page is eligible for a titlebar', () => {
@@ -37,4 +39,17 @@ test('titlebar pipe reassembles split UTF-8, ignores events and matches replies 
   const pending = pipe.send('Target.getTargets');
   output.destroy();
   assert.equal(await pending, undefined);
+});
+
+test('official CLI bucket IDs, reset clocks and missing percentages remain distinct', () => {
+  assert.equal(quotaWindow('gemini-5h'), 'five');
+  assert.equal(quotaWindow('3p-weekly'), 'week');
+  assert.equal(quotaWindow('gemini-24h'), null);
+  assert.equal(percent(0), '0%');
+  assert.equal(percent(null), '—');
+  assert.equal(percent(79.7), '79.7%');
+  const now = Date.parse('2026-12-23T05:00:00Z');
+  assert.equal(countdown('2026-12-29T06:00:00Z', now), '6天 1小时后重置');
+  assert.equal(countdown('2026-12-23T07:20:00Z', now), '2小时 20分后重置');
+  assert.equal(countdown(null, now), '暂无重置时间');
 });

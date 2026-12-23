@@ -14,6 +14,7 @@ export interface QuotaBucket {
 export interface QuotaGroup {
   id: string;
   description: string;
+  members?: string[];
   buckets: QuotaBucket[];
   lowestRemainingPercent: number;
   alertLevel: AlertLevel;
@@ -110,6 +111,14 @@ export interface LocalUsageReport {
     hourly24h: TimeSeriesBucket[];
     daily7d: TimeSeriesBucket[];
   };
+  recentCalls: {
+    time: string;
+    model: string;
+    input: number;
+    cache: number;
+    output: number;
+    tools: number;
+  }[];
   recentConversations: ConversationUsageEntry[];
   budgets: BudgetStatus[];
   overallStatus: AlertLevel;
@@ -119,7 +128,9 @@ export interface LocalUsageReport {
 export interface QuotaConfig {
   warningThresholdPercent: number;
   criticalThresholdPercent: number;
+  capsuleTheme: 'system' | 'light' | 'dark';
   showCapsule: boolean;
+  autoEmbedOnLaunch: boolean;
   autoRefreshSeconds: number;
   agyBinPath: string;
   brainDir: string;
@@ -158,7 +169,9 @@ export interface DashboardPayload {
 export const DEFAULT_CONFIG: QuotaConfig = {
   warningThresholdPercent: 25,
   criticalThresholdPercent: 10,
+  capsuleTheme: 'system',
   showCapsule: true,
+  autoEmbedOnLaunch: false,
   autoRefreshSeconds: 30,
   agyBinPath: '',
   brainDir: '',

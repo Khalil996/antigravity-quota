@@ -19,10 +19,10 @@ import { applyConfigThresholds } from './parser.js';
 import { fetchLiveQuota } from './quotaClient.js';
 import { QuotaStorage } from './storage.js';
 import { formatDashboardMarkdown } from './summary.js';
-import { Capsule } from './capsule.js';
+import { desktopHostPid, requestEmbed, sessionState, shouldRequestEmbed } from './titlebarSession.js';
+import { Capsule, capsuleSummary } from './capsule.js';
 import { TranscriptUsageReader } from './transcriptReader.js';
 
-const embedded = process.env.ANTIGRAVITY_QUOTA_TITLEBAR === '1';
 const APP_URI = 'ui://antigravity-quota/dashboard.html';
 
 function parseDataDirArg(argv: string[]): string | undefined {
@@ -58,13 +58,33 @@ export function createQuotaMcpServer(storage: QuotaStorage, capsulePath?: string
   const capsule = capsulePath
     ? new Capsule(capsulePath, storage, transcriptReader)
     : null;
+  let enabled = false;
+  let hostPid: number | undefined;
+  let stopped = false;
+  let monitor: NodeJS.Timeout | undefined;
+  async function syncCapsule() {
+    const state = hostPid ? await sessionState(hostPid) : undefined;
+    if (stopped) return;
+    capsule?.setEnabled(enabled && state !== 'mounted');
+    return state;
+  }
   if (capsule) {
-    server.server.oninitialized = () => {
-      void storage.loadConfig().then((config) => {
-        if (!process.stdin.readableEnded) capsule.setEnabled(config.showCapsule);
-      });
+    server.server.oninitialized = async () => {
+      const config = await storage.loadConfig();
+      enabled = config.showCapsule;
+      hostPid = await desktopHostPid();
+      if (stopped || process.stdin.readableEnded) return;
+      if (hostPid) monitor = setInterval(() => void syncCapsule(), 3000).unref();
+      const state = await syncCapsule();
+      if (!stopped && hostPid && shouldRequestEmbed(config, state)) {
+        await requestEmbed(hostPid, currentDir);
+      }
     };
-    process.stdin.once('end', () => capsule.setEnabled(false));
+    process.stdin.once('end', () => {
+      stopped = true;
+      clearInterval(monitor);
+      capsule.setEnabled(false);
+    });
   }
   let lastKnownSnapshot: QuotaSnapshot | null = null;
   let lastDiagnostics: FetchDiagnostics | null = null;
@@ -80,8 +100,8 @@ export function createQuotaMcpServer(storage: QuotaStorage, capsulePath?: string
     // Always scan Antigravity App local transcripts (zero-CLI mode)
     const localUsagePromise = transcriptReader.scan(config);
 
-    if (options.refresh) {
-      const live = await fetchLiveQuota(config);
+    const live = options.refresh ? await fetchLiveQuota(config) : null;
+    if (live) {
       lastDiagnostics = live.diagnostics;
 
       if (live.snapshot) {
@@ -98,7 +118,7 @@ export function createQuotaMcpServer(storage: QuotaStorage, capsulePath?: string
       storage.loadHistory(limit),
     ]);
 
-    capsule?.update(localUsage, config);
+    if (live) capsule?.update(capsuleSummary(localUsage, config, live));
     const { entries: rawHistory, totalCount } = historyResult;
     const history = rawHistory.map(
       (snap) => applyConfigThresholds(snap, config).snapshot,
@@ -135,7 +155,7 @@ export function createQuotaMcpServer(storage: QuotaStorage, capsulePath?: string
           : 'cli-only';
 
     return {
-      capsuleSupported: Boolean(capsule) || embedded,
+      capsuleSupported: Boolean(capsule) || process.env.ANTIGRAVITY_QUOTA_TITLEBAR === '1',
       mode,
       latest: evaluatedLatest,
       history,
@@ -305,6 +325,7 @@ export function createQuotaMcpServer(storage: QuotaStorage, capsulePath?: string
         warningThresholdPercent: z.number().min(5).max(95).optional(),
         criticalThresholdPercent: z.number().min(1).max(90).optional(),
         showCapsule: z.boolean().optional(),
+        autoEmbedOnLaunch: z.boolean().optional(),
         autoRefreshSeconds: z.number().min(0).max(3600).optional(),
         agyBinPath: z.string().optional(),
         brainDir: z.string().optional(),
@@ -326,6 +347,9 @@ export function createQuotaMcpServer(storage: QuotaStorage, capsulePath?: string
       }
       if (args?.criticalThresholdPercent !== undefined) {
         patch.criticalThresholdPercent = args.criticalThresholdPercent;
+      }
+      if (args?.autoEmbedOnLaunch !== undefined) {
+        patch.autoEmbedOnLaunch = args.autoEmbedOnLaunch;
       }
       if (args?.showCapsule !== undefined) {
         patch.showCapsule = args.showCapsule;
@@ -350,7 +374,8 @@ export function createQuotaMcpServer(storage: QuotaStorage, capsulePath?: string
       }
 
       const updated = await storage.updateConfig(patch);
-      capsule?.setEnabled(updated.showCapsule);
+      enabled = updated.showCapsule;
+      await syncCapsule();
       const binChanged = updated.agyBinPath !== previous.agyBinPath;
 
       const payload = await buildPayload({
@@ -394,7 +419,7 @@ async function main(): Promise<void> {
   const dataDir = parseDataDirArg(process.argv.slice(2));
   const storage = new QuotaStorage(dataDir);
   let capsulePath: string | undefined;
-  if (!embedded && process.platform === 'darwin' && process.argv.includes('--capsule')) {
+  if (process.platform === 'darwin' && process.argv.includes('--capsule')) {
     const binary = path.join(currentDir, 'quota-capsule');
     try {
       await fs.access(binary, fs.constants.X_OK);

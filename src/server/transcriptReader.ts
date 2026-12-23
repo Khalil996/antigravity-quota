@@ -399,6 +399,7 @@ export class TranscriptUsageReader {
           hourly24h: buildHourlySeries([], nowMs),
           daily7d: buildDailySeries([], nowMs),
         },
+        recentCalls: [],
         recentConversations: [],
         budgets: [],
         overallStatus: 'ok',
@@ -511,6 +512,15 @@ export class TranscriptUsageReader {
         hourly24h: buildHourlySeries(allTurns, nowMs),
         daily7d: buildDailySeries(allTurns, nowMs),
       },
+      recentCalls: allTurns
+        .filter(t => t.timestampMs >= nowMs - 7 * DAY_MS && t.timestampMs <= nowMs)
+        .sort((a, b) => b.timestampMs - a.timestampMs)
+        .slice(0, 60)
+        .map(t => ({
+          time: t.createdAt, model: formatModelDisplayName(t.modelId),
+          input: t.freshInputTokens, cache: t.cacheReadTokens, output: t.outputTokens,
+          tools: t.toolCalls,
+        })),
       recentConversations: conversationSummaries.slice(0, 15),
       budgets,
       overallStatus,

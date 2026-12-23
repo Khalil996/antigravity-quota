@@ -20,6 +20,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onClearHistory,
   onClose,
 }) => {
+  const [autoEmbed, setAutoEmbed] = useState(config.autoEmbedOnLaunch);
   const [showCapsule, setShowCapsule] = useState(config.showCapsule);
   const [warning, setWarning] = useState(config.warningThresholdPercent);
   const [critical, setCritical] = useState(config.criticalThresholdPercent);
@@ -40,6 +41,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
   useEffect(() => {
     setShowCapsule(config.showCapsule);
+    setAutoEmbed(config.autoEmbedOnLaunch);
     setWarning(config.warningThresholdPercent);
     setCritical(config.criticalThresholdPercent);
     setAutoRefresh(config.autoRefreshSeconds);
@@ -82,7 +84,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSave({
-      ...(capsuleSupported && { showCapsule }),
+      ...(capsuleSupported && { showCapsule, autoEmbedOnLaunch: autoEmbed }),
       warningThresholdPercent: warning,
       criticalThresholdPercent: critical,
       autoRefreshSeconds: autoRefresh,
@@ -119,8 +121,18 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 onChange={(e) => setShowCapsule(e.target.checked)}
               />
             </label>
+            <label htmlFor="auto-embed">
+              启动原版时自动重开一次，嵌入标题栏
+              <input
+                id="auto-embed"
+                type="checkbox"
+                checked={autoEmbed}
+                disabled={!showCapsule}
+                onChange={(e) => setAutoEmbed(e.target.checked)}
+              />
+            </label>
             <span className="field-hint">
-              点击可查看近 5 小时和 24 小时的本地 Token 用量。使用胶囊启动器时嵌入标题栏。
+              下次启动或更新后生效。重开可能中断任务，遇到未保存提示会等待。关闭此项时，原版直接显示悬浮胶囊。
             </span>
           </div>
         )}

@@ -44,6 +44,14 @@ if [[ -z "${NODE_BIN}" ]]; then
 fi
 
 if [[ "${1:-}" == "--titlebar" ]]; then
+  shift
+  if [[ -x "${PLUGIN_ROOT}/dist/titlebar-preflight" ]]; then
+    "${PLUGIN_ROOT}/dist/titlebar-preflight" "$@" || {
+      result="$?"
+      if [[ "$result" == 10 ]]; then exit 0; fi
+      exit "$result"
+    }
+  fi
   exec "${NODE_BIN}" "${PLUGIN_ROOT}/dist/titlebar.mjs"
 fi
 
