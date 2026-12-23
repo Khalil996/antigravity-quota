@@ -1,0 +1,51 @@
+{
+  "name": "antigravity-quota",
+  "version": "1.1.0",
+  "description": "Antigravity 原生插件：免 CLI 监控 Antigravity App 各模型实时消耗、缓存命中率、消耗趋势图表与预算预警。",
+  "license": "MIT",
+  "author": {
+    "name": "Khalil996",
+    "url": "https://github.com/Khalil996"
+  },
+  "homepage": "https://github.com/Khalil996/antigravity-quota#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Khalil996/antigravity-quota.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Khalil996/antigravity-quota/issues"
+  },
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build:ui": "vite build",
+    "build:server": "esbuild src/server/index.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/server.mjs --banner:js=\"import { createRequire as __createRequire } from 'module'; const require = __createRequire(import.meta.url);\"",
+    "build": "npm run build:ui && npm run build:server && npm run build:capsule && npm run build:titlebar",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "dev:ui": "vite",
+    "install:plugin": "bash bin/install-plugin.sh",
+    "publish:github": "bash bin/publish-github.sh",
+    "build:capsule": "bash bin/build-capsule.sh",
+    "build:titlebar": "esbuild src/titlebar/launcher.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/titlebar.mjs && esbuild src/titlebar/widget.ts --bundle --format=iife --global-name=QuotaWidget --outfile=dist/titlebar-widget.js && bash bin/build-launcher.sh",
+    "titlebar": "bash bin/start-server.sh --titlebar"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.27.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vite-plugin-singlefile": "^2.2.0"
+  }
+}

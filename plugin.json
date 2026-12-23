@@ -1,0 +1,18 @@
+{
+  "name": "antigravity-quota",
+  "displayName": "Antigravity 额度监控",
+  "version": "1.1.0",
+  "description": "免 CLI 实时监控 Antigravity App 各模型 5 小时/24 小时/7 天 Token 消耗、缓存命中率、消耗趋势图与自定义预算预警；安装 agy CLI 后可同步查看官方剩余配额与重置倒计时。",
+  "author": {
+    "name": "Khalil996",
+    "url": "https://github.com/Khalil996"
+  },
+  "homepage": "https://github.com/Khalil996/antigravity-quota",
+  "repository": "https://github.com/Khalil996/antigravity-quota",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 Antigravity 额度监控面板，查看最近 5 小时和 24 小时的消耗情况",
+    "统计我今天在 Antigravity App 中各模型的 Token 消耗与缓存命中率",
+    "查看最近的额度消耗趋势与预算预警状态"
+  ]
+}

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="arcGrad" x1="28" y1="92" x2="100" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <!-- 10% empty margin baked in (13px padding around 102x102 squircle) -->
+  <rect x="13" y="13" width="102" height="102" rx="24" fill="url(#bgGrad)" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="2"/>
+  <!-- Gauge background track -->
+  <path d="M 33 84 A 35 35 0 1 1 95 84" stroke="#334155" stroke-width="10" stroke-linecap="round"/>
+  <!-- Active quota arc -->
+  <path d="M 33 84 A 35 35 0 1 1 88 45" stroke="url(#arcGrad)" stroke-width="10" stroke-linecap="round"/>
+  <!-- Center hub & needle -->
+  <line x1="64" y1="68" x2="84" y2="48" stroke="#F8FAFC" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="64" cy="68" r="6.5" fill="#38BDF8" stroke="#F8FAFC" stroke-width="2.5"/>
+  <!-- Mini sparkline bars -->
+  <rect x="44" y="88" width="6" height="10" rx="2" fill="#38BDF8"/>
+  <rect x="55" y="83" width="6" height="15" rx="2" fill="#34D399"/>
+  <rect x="66" y="86" width="6" height="12" rx="2" fill="#34D399"/>
+  <rect x="77" y="79" width="6" height="19" rx="2" fill="#F59E0B"/>
+</svg>
